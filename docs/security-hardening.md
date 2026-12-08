@@ -130,7 +130,7 @@ Invariants this plan enforces:
       that. Pick one source of truth.
   - Verify: `server.properties` shows `white-list=true`,
     `enforce-whitelist=true`, and a non-listed account is rejected.
-- [ ] **F5** Vaultwarden: `SIGNUPS_ALLOWED=false`, keep `INVITATIONS_ALLOWED`
+- [x] **F5** Vaultwarden: `SIGNUPS_ALLOWED=false`, keep `INVITATIONS_ALLOWED`
       (default true) so the admin panel can invite users. Also set
       `SHOW_PASSWORD_HINT=false`.
 - [ ] **F10** cloudflared: bump the image to the current release, pinned by
