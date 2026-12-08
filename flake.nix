@@ -15,9 +15,39 @@
     ...
   }: let
     system = "x86_64-linux";
+
+    # Bump tailscale to 1.104.7 ahead of nixpkgs unstable (tops out at 1.104.6;
+    # upstream bump NixOS/nixpkgs#587771 is merged to staging). tailscale 1.104.7
+    # requires go >= 1.27.4, but unstable only ships go 1.27.3, so pin the
+    # toolchain for just this package (per the manual's versioned-builders
+    # section), not globally. Remove this overlay once unstable has
+    # go >= 1.27.4 and tailscale >= 1.104.7.
+    tailscaleOverlay = final: prev: let
+      go_1_27_4 = prev.go_1_27.overrideAttrs (old: {
+        version = "1.27.4";
+        src = prev.fetchurl {
+          url = "https://go.dev/dl/go1.27.4.src.tar.gz";
+          hash = "sha256-c8+4VxrsDAEXdofbhxY9Rqog6XeWcncokaoXZU2aYJk=";
+        };
+      });
+    in {
+      tailscale = (prev.tailscale.override {
+        buildGo127Module = prev.buildGoModule.override { go = go_1_27_4; };
+      }).overrideAttrs (old: {
+        version = "1.104.7";
+        src = final.fetchFromGitHub {
+          owner = "tailscale";
+          repo = "tailscale";
+          tag = "v1.104.7";
+          hash = "sha256-6bCZpWZY4IYF5Vz/a65naqAa83IIPvmk2yuqet317n8=";
+        };
+      });
+    };
+
     pkgs = import nixpkgs {
       inherit system;
       config.allowUnfree = true; # for terraform
+      overlays = [tailscaleOverlay];
     };
   in {
     # Development shell output
@@ -60,7 +90,7 @@
       meta = {
         nixpkgs = import nixpkgs {
           system = "x86_64-linux";
-          overlays = [];
+          overlays = [tailscaleOverlay];
         };
 
         specialArgs = {
