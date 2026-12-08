@@ -111,7 +111,7 @@ Invariants this plan enforces:
 
 ## Milestone 0 — Immediate fixes (do first, each is small)
 
-- [ ] **F1** Remove `e4mc` from `MODS` in `k8s/apps/minecraft.yaml:153`. It is a
+- [x] **F1** Remove `e4mc` from `MODS` in `k8s/apps/minecraft.yaml`. It is a
       client-side "open to LAN → internet" mod and has no place on a dedicated
       server. Delete `/data/mods/e4mc-*.jar` if the image doesn't prune it.
   - Verify: `kubectl -n gaming logs deploy/minecraft | grep -c e4mc` → 0 after
