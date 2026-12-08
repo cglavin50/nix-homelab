@@ -9,3 +9,4 @@ resources:
   - minecraft-alerts.yaml
   - alertmanager-discord-secret.yaml
   - alertmanager-discord-config.yaml
+  - network-policies.yaml

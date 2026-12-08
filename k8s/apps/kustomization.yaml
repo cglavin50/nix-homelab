@@ -7,3 +7,4 @@ resources:
   - discord-bot-secret.enc.yaml
   - minecraft.yaml
   - minecraft-rcon-secret.enc.yaml
+  - network-policies.yaml

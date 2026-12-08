@@ -1,0 +1,200 @@
+# default deny, with explicit overrules. Matched via namespace/label, never IP
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: gaming
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: gaming
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Players reach the server two ways:
+#  - the cloudflared tunnel (tcp://minecraft.gaming:25565): pod -> pod.
+#  - LAN/tailnet players via the LoadBalancer (10.0.0.50/60/70:25565). klipper-lb
+#    (svclb) is iptables DNAT, so the pod sees the client's real LAN IP when the
+#    node hosts the pod, or that node's flannel address (10.42.N.0) when the
+#    request lands on another node. Matching the svclb pods does NOT work
+#    (verified on this cluster).
+# Drop the two ipBlocks if the Service becomes ClusterIP
+# (security-hardening.md open question 4). Flannel addresses are the first IP of
+# each node's podCIDR; add one when a node is added.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minecraft-ingress
+  namespace: gaming
+spec:
+  podSelector:
+    matchLabels:
+      app: minecraft
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cloudflared
+          podSelector:
+            matchLabels:
+              app: cloudflared
+        - ipBlock: { cidr: 10.0.0.0/24 }
+        - ipBlock: { cidr: 10.42.0.0/32 }
+        - ipBlock: { cidr: 10.42.1.0/32 }
+        - ipBlock: { cidr: 10.42.2.0/32 }
+      ports:
+        - { protocol: TCP, port: 25565 }
+    # RCON: only the web admin
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: rcon-web-admin
+      ports:
+        - { protocol: TCP, port: 25575 }
+---
+# Mojang session servers, mod CDNs (Modrinth, maven). The mod list is untrusted
+# code, so no private ranges. Established player connections are return traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minecraft-egress
+  namespace: gaming
+spec:
+  podSelector:
+    matchLabels:
+      app: minecraft
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rcon-web-admin
+  namespace: gaming
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: rcon-web-admin
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - { protocol: TCP, port: 4326 } # http
+        - { protocol: TCP, port: 4327 } # ws (/websocket path on the Ingress)
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: minecraft
+      ports:
+        - { protocol: TCP, port: 25575 }
+---
+# --------------------------------------------------------------- services ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: services
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: services
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Vaultwarden: reachable only via Traefik; no egress beyond DNS. This also stops
+# server-side website-icon fetching (clients fall back to generic icons). If
+# SMTP or push relay is enabled later, add a narrow egress rule here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vaultwarden-ingress
+  namespace: services
+spec:
+  podSelector:
+    matchLabels:
+      app: vaultwarden
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - { protocol: TCP, port: 80 }
+---
+# discord-bot: no ingress at all; egress to Discord and the Tailscale API only
+# (public internet).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: discord-bot-egress
+  namespace: services
+spec:
+  podSelector:
+    matchLabels:
+      app: discord-bot
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16

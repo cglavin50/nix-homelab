@@ -1,0 +1,142 @@
+# Default-deny NetworkPolicies for the `monitoring` namespace
+# (docs/security-hardening.md, Milestone 4). kube-router enforces these.
+#
+# The stack is chatty inside the namespace (Prometheus, Alertmanager, Grafana,
+# Loki + MinIO + caches, Alloy, operator), so intra-namespace traffic is open;
+# everything crossing the namespace boundary is an explicit allow.
+# node-exporter runs with hostNetwork, which NetworkPolicy does not cover.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# kube-dns lookups, plus Prometheus scraping CoreDNS metrics (:9153).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+        - { protocol: TCP, port: 9153 }
+---
+# Nodes (hostNetwork endpoints): kube-apiserver 6443 (operator, Alloy, Grafana
+# sidecars, kube-state-metrics, Prometheus, Helm hook jobs), kubelet 10250, and
+# node-exporter 9100.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-nodes
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 10.0.0.50/32 }
+        - ipBlock: { cidr: 10.0.0.60/32 }
+        - ipBlock: { cidr: 10.0.0.70/32 }
+      ports:
+        - { protocol: TCP, port: 6443 }
+        - { protocol: TCP, port: 10250 }
+        - { protocol: TCP, port: 9100 }
+---
+# Grafana UI via Traefik only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-ingress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: grafana
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - { protocol: TCP, port: 3000 }
+---
+# The kube-apiserver (hostNetwork on the nodes) calls the Prometheus Operator's
+# validating admission webhook (Service :443 -> pod :10250). Host traffic from
+# another node reaches the pod as that node's flannel address (first IP of its
+# podCIDR); same-node host traffic is always allowed by kube-router.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: operator-admission-webhook
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app: kube-prometheus-stack-operator
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.42.0.0/32 }
+        - ipBlock: { cidr: 10.42.1.0/32 }
+        - ipBlock: { cidr: 10.42.2.0/32 }
+      ports:
+        - { protocol: TCP, port: 10250 }
+---
+# Alertmanager -> Discord webhook (public internet, HTTPS only).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alertmanager-egress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: alertmanager
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - { protocol: TCP, port: 443 }

@@ -7,3 +7,4 @@ resources:
   - cloudflared.yaml
   - pihole.yaml
   - pihole-password.enc.yaml
+  - network-policies.yaml
