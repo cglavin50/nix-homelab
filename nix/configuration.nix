@@ -30,7 +30,14 @@
 
   services.openssh = {
     enable = true;
-    settings.PasswordAuthentication = false;
+    settings = {
+      PasswordAuthentication = false;
+      # PAM keyboard-interactive would otherwise still accept account passwords
+      KbdInteractiveAuthentication = false;
+      PermitRootLogin = "no";
+      AllowAgentForwarding = false;
+      X11Forwarding = false;
+    };
   };
 
   # tailscale

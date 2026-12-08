@@ -116,7 +116,7 @@ Invariants this plan enforces:
       server. Delete `/data/mods/e4mc-*.jar` if the image doesn't prune it.
   - Verify: `kubectl -n gaming logs deploy/minecraft | grep -c e4mc` → 0 after
     restart.
-- [ ] **F2** `nix/configuration.nix` `services.openssh.settings`:
+- [x] **F2** `nix/configuration.nix` `services.openssh.settings`:
       `KbdInteractiveAuthentication = false; PermitRootLogin = "no";
       AllowAgentForwarding = false; X11Forwarding = false;`
       Optionally `AllowUsers = ["cooper"]`. Also consider
