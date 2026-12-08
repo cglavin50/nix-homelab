@@ -6,12 +6,17 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    git-hooks = {
+      url = "github:cachix/git-hooks.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = {
     nixpkgs,
     colmena,
     sops-nix,
+    git-hooks,
     ...
   }: let
     system = "x86_64-linux";
@@ -31,17 +36,18 @@
         };
       });
     in {
-      tailscale = (prev.tailscale.override {
-        buildGo127Module = prev.buildGoModule.override { go = go_1_27_4; };
-      }).overrideAttrs (old: {
-        version = "1.104.7";
-        src = final.fetchFromGitHub {
-          owner = "tailscale";
-          repo = "tailscale";
-          tag = "v1.104.7";
-          hash = "sha256-6bCZpWZY4IYF5Vz/a65naqAa83IIPvmk2yuqet317n8=";
-        };
-      });
+      tailscale =
+        (prev.tailscale.override {
+          buildGo127Module = prev.buildGoModule.override {go = go_1_27_4;};
+        }).overrideAttrs (old: {
+          version = "1.104.7";
+          src = final.fetchFromGitHub {
+            owner = "tailscale";
+            repo = "tailscale";
+            tag = "v1.104.7";
+            hash = "sha256-6bCZpWZY4IYF5Vz/a65naqAa83IIPvmk2yuqet317n8=";
+          };
+        });
     };
 
     pkgs = import nixpkgs {
@@ -49,37 +55,62 @@
       config.allowUnfree = true; # for terraform
       overlays = [tailscaleOverlay];
     };
+
+    # Pre-commit hooks, declared here instead of a hand-written
+    # .pre-commit-config.yaml. Provides both the git hook installer (devShell)
+    # and `nix flake check` coverage.
+    preCommit = git-hooks.lib.${system}.run {
+      src = ./.;
+      hooks = {
+        alejandra.enable = true;
+        statix = {
+          enable = true;
+          settings.config = ".statix.toml";
+        };
+        gitleaks = {
+          enable = true;
+          name = "gitleaks";
+          entry = "${pkgs.writeShellScript "gitleaks-pre-commit" ''
+            export PATH=${pkgs.git}/bin:$PATH
+            exec ${pkgs.gitleaks}/bin/gitleaks git --pre-commit --redact --staged --verbose
+          ''}";
+          pass_filenames = false;
+        };
+      };
+    };
   in {
     # Development shell output
+    checks.${system}.pre-commit = preCommit;
+
     devShells.${system}.default = pkgs.mkShell {
-      packages = [
-        colmena.packages.${system}.colmena
-        pkgs.sops
-        pkgs.age
-        pkgs.ssh-to-age
+      packages =
+        preCommit.enabledPackages
+        ++ [
+          colmena.packages.${system}.colmena
+          pkgs.sops
+          pkgs.age
+          pkgs.ssh-to-age
 
-        # pkgs.terraform
-        pkgs.opentofu
-        pkgs.tofu-ls
+          # pkgs.terraform
+          pkgs.opentofu
+          pkgs.tofu-ls
 
-        # k8s
-        pkgs.kubectl
-        pkgs.fluxcd
-        pkgs.kubernetes-helm
-        pkgs.k9s
+          # k8s
+          pkgs.kubectl
+          pkgs.fluxcd
+          pkgs.kubernetes-helm
+          pkgs.k9s
 
-        # formating/linting
-        pkgs.pre-commit
-        pkgs.gitleaks
-        pkgs.alejandra
-        pkgs.statix
+          # formating/linting
+          pkgs.pre-commit
 
-        # misc
-        pkgs.openssl # key/token generation
-        pkgs.tailscale
-      ];
+          # misc
+          pkgs.openssl # key/token generation
+          pkgs.tailscale
+        ];
 
       shellHook = ''
+        ${preCommit.shellHook}
         export KUBECONFIG=kubeconfig.yaml
         echo "K3s cluster development environment loaded!"
       '';
