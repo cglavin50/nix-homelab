@@ -57,7 +57,7 @@ spec:
       eula: true
       version: "1.21.1"
       difficulty: normal
-      whitelist: ""
+      whitelist: "LongMan3,bossman629"
       ops: "LongMan3"
       motd: "Coops Minecraft Server :)"
       maxPlayers: 20
@@ -108,6 +108,7 @@ spec:
         enabled: true
         size: 10Gi
     extraEnv:
+      ENFORCE_WHITELIST: "true"
       MODS: |
         https://cdn.modrinth.com/data/Vebnzrzj/versions/dKAPoPGd/LuckPerms-NeoForge-5.4.150.jar
         https://cdn.modrinth.com/data/DdAlVT8M/versions/pKFEfjEB/aeroencasedpipe-1.0.7.jar

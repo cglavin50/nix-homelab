@@ -124,10 +124,13 @@ Invariants this plan enforces:
   - Verify: `ssh -o PreferredAuthentications=keyboard-interactive,password
     -o PubkeyAuthentication=no cooper@10.0.0.50` → `Permission denied
     (publickey)`.
-- [ ] **F3** Turn on the whitelist: `minecraftServer.whitelist: "LongMan3,bossman629,…"`
+- [x] **F3** Turn on the whitelist: `minecraftServer.whitelist: "LongMan3,bossman629,…"`
       and add `extraEnv.ENFORCE_WHITELIST: "true"`. Use a list rather than
       `OVERRIDE_WHITELIST`, so `/whitelist add` in-game still works if you want
       that. Pick one source of truth.
+  - Done as an **interim static list** (`LongMan3,bossman629` + `ENFORCE_WHITELIST`).
+      The long-term source of truth is RCON via the Discord bot — see the
+      "Follow-up" section below.
   - Verify: `server.properties` shows `white-list=true`,
     `enforce-whitelist=true`, and a non-listed account is rejected.
 - [x] **F5** Vaultwarden: `SIGNUPS_ALLOWED=false`, keep `INVITATIONS_ALLOWED`
@@ -146,6 +149,38 @@ Invariants this plan enforces:
       router admin UI not reachable from the WAN. Record the result here. This
       is the single assumption that keeps every LAN-only finding (F6, F7, F13)
       from being an internet finding.
+
+## Follow-up: Discord-bot–managed whitelist (RCON)
+
+Decision (2026-12-12): the whitelist is enforced **now** via an interim static
+list, but the long-term source of truth is the live server (RCON), managed by
+the homelab Discord bot (`!wl add/remove/list`) and in-game ops. This supersedes
+a static chart list once the bot lands. Bot repo `cglavin50/homelab-discord-bot`
+is private; spec below is at the RCON layer.
+
+Interim (F3 enforced):
+- [x] `minecraftServer.whitelist: "LongMan3,bossman629"`,
+      `extraEnv.ENFORCE_WHITELIST: "true"`.
+- [ ] Confirm whether itzg re-writes `whitelist.json` from the non-empty
+      `whitelist` env on every start (it likely does today, so RCON-added
+      players would be lost on restart until the source of truth flips —
+      acceptable for the interim; baked into the migration note).
+
+To land the bot-managed path:
+- [ ] Bot: add an RCON client + `!wl add|remove|list` (admin/op role-gated).
+      Add `RCON_HOST=minecraft-rcon.gaming.svc.cluster.local`, `RCON_PORT=25575`,
+      `RCON_PASSWORD` (from `minecraft-rcon-secret`) to the bot's SOPS secret/env.
+- [ ] Validate usernames `^[A-Za-z0-9_]{3,16}$` before sending to RCON (rejects
+      command injection like `!wl add a; stop`); rate-limit.
+- [ ] NetworkPolicy: open `gaming` RCON 25575 to `services/discord-bot` in
+      `minecraft-ingress`, and add a matching narrow `services` egress (the bot's
+      egress today allows only public internet).
+- [ ] Depends on M4: strong random `rcon-password` before the bot is meaningful.
+- [ ] Migration: once the bot is live, set `minecraftServer.whitelist` back to
+      `""` and rely on RCON + the existing `whitelist.json` (`ENFORCE_WHITELIST`
+      stays). Watch one restart to confirm entries survive.
+- [ ] M7 tie-in: the "lost connection: You are not white-listed" alert is now
+      reachable once enforcement is on.
 
 ## Milestone 1 — Public/private DNS and hostname split
 
