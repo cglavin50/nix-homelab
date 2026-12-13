@@ -133,7 +133,7 @@ Invariants this plan enforces:
 - [x] **F5** Vaultwarden: `SIGNUPS_ALLOWED=false`, keep `INVITATIONS_ALLOWED`
       (default true) so the admin panel can invite users. Also set
       `SHOW_PASSWORD_HINT=false`.
-- [ ] **F10** cloudflared: bump the image to the current release, pinned by
+- [x] **F10** cloudflared: bump the image to the current release, pinned by
       digest. Drop `--token $(TUNNEL_TOKEN)` from `args`, because cloudflared
       reads `TUNNEL_TOKEN` from the env natively. Add
       `securityContext: {runAsNonRoot: true, runAsUser: 65532,

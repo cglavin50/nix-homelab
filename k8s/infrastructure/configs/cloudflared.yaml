@@ -55,14 +55,17 @@ spec:
         - tunnel
         - --no-autoupdate
         - run
-        - --token
-        - $(TUNNEL_TOKEN)
+        - --metrics
+        - 0.0.0.0:8000
         env:
         - name: TUNNEL_TOKEN
           valueFrom:
             secretKeyRef:
               name: cloudflared-token
               key: token
+        ports:
+        - name: metrics
+          containerPort: 8000
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
