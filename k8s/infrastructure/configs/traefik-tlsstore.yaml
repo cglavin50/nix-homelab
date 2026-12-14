@@ -5,5 +5,9 @@ metadata:
   name: default
   namespace: kube-system
 spec:
+  # default (*.cglavin50.com) and internal (*.home.cglavin50.com)
+  certificates:
+    - secretName: wildcard-tls
+    - secretName: wildcard-home-tls
   defaultCertificate:
     secretName: wildcard-tls
