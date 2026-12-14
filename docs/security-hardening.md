@@ -204,12 +204,61 @@ from meaning both "public" and "LAN".
       `address=/home.cglavin50.com/10.0.0.50` (`dnsmasq.customDnsEntries` or
       `customSettings` in the chart). **Remove** the `cglavin50.com →
       10.0.0.50` override so LAN clients reach the public website.
-- [ ] Tailscale admin → DNS: split DNS `home.cglavin50.com` → `10.0.0.50`
-      (reachable over the subnet route), so remote tailnet clients resolve
-      internal names without public records.
+- [ ] Tailscale DNS as code (`tofu/tailscale.tf`): `tailscale_dns_preferences`
+      (`magic_dns = true`) and `tailscale_dns_split_nameservers`
+      (`home.cglavin50.com` → `10.0.0.50`, reachable over the subnet route), so
+      remote tailnet clients resolve internal names without public records —
+      **replaces the admin-console click**. `tofu import` the existing split
+      DNS/preferences first so the first apply renders, not resets.
 - Verify: `dig @1.1.1.1 vault.home.cglavin50.com` → NXDOMAIN,
   `dig @10.0.0.50 vault.home.cglavin50.com` → `10.0.0.50`, and the same from
-  a tailnet device off-LAN.
+  a tailnet device off-LAN (`dig @100.100.100.100 vault.home.cglavin50.com` →
+  `10.0.0.50` once the split NS is live). `tofu plan` → no diff on all
+  `tailscale_*` resources after a clean apply.
+
+### Tailscale as code — migrate the rest of the tailnet into this repo
+
+Goal: no Tailscale setting lives in the admin console or in the Discord bot's
+hands. Everything is declared in `tofu/` via the `tailscale/tailscale`
+provider (~> 0.30.0), so the repo is the single source of truth for the
+tailnet — the same way Cloudflare already is.
+
+- [ ] `tofu/providers.tf` + `variables.tf`: add
+      `tailscale = { source = "tailscale/tailscale", version = "~> 0.30.0" }`;
+      auth via `TAILSCALE_API_KEY` (SOPS-encrypted like the other tofu
+      secrets). Scope the key to DNS/ACL/devices/keys so tofu can manage the
+      whole tailnet.
+- [ ] **Import before apply**: `tofu import` the live state — ACL JSON, split
+      DNS, device tags, the subnet-route approval — so the first `tofu apply`
+      is a no-op render, not a destructive rewrite.
+- [ ] Devices & routing (retires the manual step in `nix/alpha.nix`,
+      "# make sure to approve in the UI"):
+      - `data "tailscale_device"` per node (alpha, bravo, charlie by name).
+      - `tailscale_device_tags` → `tag:homelab` on all three nodes.
+      - `tailscale_device_subnet_routes` on alpha → `10.0.0.0/24` (the route
+        becomes declared, not click-approved).
+      - Optional `tailscale_device_authorization` for node pre-approval.
+- [ ] `tailscale_acl` — policy content stays specced in Milestone 3; the
+      provider/auth setup lands here. Groups: `admin` (you) vs everyone else
+      (friends, the bot's devices): no implicit `10.0.0.0/24`, tagged nodes.
+- [ ] Bot credentials (resolves open question 1 / F8): the Discord bot's
+      `TAILSCALE_KEY` leaves the manual `discord-secret` and becomes
+      tofu-managed:
+      - `tailscale_tailnet_key` (`tags` scoped for friend devices,
+        `reusable = false`, bounded `expiry`, `preauthorized = true`), **or**
+        `tailscale_oauth_client` with only the scopes the bot needs
+        (`devices:core` for invite/approve; `keys` if it also issues auth
+        keys).
+      - Delivered to the cluster with the existing `kubernetes_secret_v1`
+        pattern from `tofu/cloudflare.tf` (cloudflared-token), replacing the
+        SOPS-filled `TAILSCALE_KEY` (+ `TAILNET_ID`) in
+        `discord-bot-secret.enc.yaml`.
+- [ ] `tailscale_dns_nameservers` / `dns_search_paths` only if node DNS should
+      not be Pi-hole (rides the optional M3 nameserver item) — otherwise
+      untouched.
+- Verify: from an off-LAN tailnet device the split DNS above resolves; `tofu
+  plan` clean; the alpha.nix "approve in the UI" comment is gone; the bot's
+  env points at the tofu-written k8s secret; no settings remain console-only.
 
 Tradeoff: one-time rename churn (bookmarks, Vaultwarden clients). The
 alternative is keeping the flat names and adding explicit public records that
@@ -273,11 +322,12 @@ Configure the bundled Traefik via a k3s `HelmChartConfig`
       needs (22, 6443) via `interfaces.tailscale0.allowedTCPPorts`. Access to
       LAN services over the subnet route is governed by Tailscale ACLs, not the
       host firewall.
-- [ ] Tailscale ACL policy as code: add the `tailscale/tailscale` provider to
-      `tofu/` and a `tailscale_acl` resource. Groups: `admin` (you) gets
-      `*:*`; anyone else (friends, the Discord bot's devices) gets **no**
-      `10.0.0.0/24` access unless explicitly granted. Tag nodes `tag:homelab`.
-      Disable key expiry only for tagged nodes.
+- [ ] Tailscale ACL policy as code: `tailscale_acl` in `tofu/tailscale.tf`
+      (provider/auth set up in Milestone 1's "Tailscale as code" section).
+      Groups: `admin` (you) gets `*:*`; anyone else (friends, the Discord
+      bot's devices) gets **no** `10.0.0.0/24` access unless explicitly
+      granted. Tag nodes `tag:homelab` (devices tagged in M1). Disable key
+      expiry only for tagged nodes.
 - [ ] Dedicated deploy user (resolves the two existing TODOs):
       `users.users.deploy` with only the SSH key, `nix.settings.trusted-users
       = ["deploy"]`, and `security.sudo.extraRules` for `deploy` → NOPASSWD.
@@ -487,6 +537,9 @@ Milestone 5 tunnel/edge items and the onboarding checklist.
    get the full LAN and every node port. Scope the key to the minimum
    (an OAuth client with only `devices:core` or `auth_keys` scope, tagged keys
    only).
+   **Resolved by Milestone 1's "Tailscale as code" migration:** tofu owns the
+   key (tagged tailnet key or scoped OAuth client), delivers it to the cluster
+   as a k8s secret, and the M3 ACL cuts non-admin devices off the LAN.
 2. Does any router port-forward or UPnP mapping exist today? (Milestone 0
    audit.)
 3. ~~Static vs backend~~ Decided: SvelteKit SSR on Bun, self-hosted.
