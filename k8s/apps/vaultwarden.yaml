@@ -110,7 +110,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`vault.cglavin50.com`)
+    - match: Host(`vault.home.cglavin50.com`)
       kind: Rule
       services:
         - name: vaultwarden
