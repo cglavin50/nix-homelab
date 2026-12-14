@@ -1,24 +1,8 @@
 # DNS
-resource "cloudflare_dns_record" "root" {
-  zone_id = var.cloudflare_zone_id
-  name    = "@"
-  ttl     = 1
-  content = var.private_ip
-  type    = "A"
-  proxied = false
-  comment = "Home server LAN for non-tunneled services"
-}
-
-resource "cloudflare_dns_record" "wildcard" {
-  zone_id = var.cloudflare_zone_id
-  name    = "*"
-  ttl     = 1
-  content = var.private_ip
-  type    = "A"
-  proxied = false
-  comment = "Home server LAN wildcard dns"
-}
-
+# root + wildcard A records removed in Milestone 1 (public/private split):
+# private hostnames never appear in public DNS; cert-manager DNS01 only writes
+# _acme-challenge TXT records. The minecraft CNAME below is the only public
+# name that needs an A/alias, and it's proxied to the tunnel.
 resource "cloudflare_dns_record" "tunnel_txt" {
   zone_id = var.cloudflare_zone_id
   name    = var.minecraft_subdomain

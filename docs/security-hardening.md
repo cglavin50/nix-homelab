@@ -190,9 +190,10 @@ explicit public names (`cglavin50.com`, `www`, `minecraft`) belong to the
 tunnel. This removes F9's collision with the website and stops one wildcard
 from meaning both "public" and "LAN".
 
-- [ ] `tofu/cloudflare.tf`: delete `cloudflare_dns_record.root` and
+- [x] `tofu/cloudflare.tf`: delete `cloudflare_dns_record.root` and
       `.wildcard` (and the `private_ip` var). cert-manager DNS01 does not need
       A records. It only writes `_acme-challenge` TXT.
+      (Code landed 2026-12; `tofu apply` pending.)
 - [ ] `k8s/infrastructure/configs/cert-manager.yaml`: wildcard cert for
       `*.home.cglavin50.com` (still DNS01 via Cloudflare). Leave public
       hostnames to Cloudflare's edge cert, because traffic to them arrives via
@@ -204,7 +205,7 @@ from meaning both "public" and "LAN".
       `address=/home.cglavin50.com/10.0.0.50` (`dnsmasq.customDnsEntries` or
       `customSettings` in the chart). **Remove** the `cglavin50.com →
       10.0.0.50` override so LAN clients reach the public website.
-- [ ] Tailscale DNS as code (`tofu/tailscale.tf`): `tailscale_dns_preferences`
+- [x] Tailscale DNS as code (`tofu/tailscale.tf`): `tailscale_dns_preferences`
       (`magic_dns = true`) and `tailscale_dns_split_nameservers`
       (`home.cglavin50.com` → `10.0.0.50`, reachable over the subnet route), so
       remote tailnet clients resolve internal names without public records —
@@ -234,31 +235,28 @@ tailnet — the same way Cloudflare already is.
 - [ ] Devices & routing (retires the manual step in `nix/alpha.nix`,
       "# make sure to approve in the UI"):
       - `data "tailscale_device"` per node (alpha, bravo, charlie by name).
-      - `tailscale_device_tags` → `tag:homelab` on all three nodes.
       - `tailscale_device_subnet_routes` on alpha → `10.0.0.0/24` (the route
         becomes declared, not click-approved).
+      - Device tagging (`tag:homelab`) is **deferred to Milestone 3**, where the
+        `tailscale_acl` must first declare the tag's owner — the API rejects an
+        unowned tag (apply returned 400 "invalid or not permitted").
       - Optional `tailscale_device_authorization` for node pre-approval.
 - [ ] `tailscale_acl` — policy content stays specced in Milestone 3; the
       provider/auth setup lands here. Groups: `admin` (you) vs everyone else
       (friends, the bot's devices): no implicit `10.0.0.0/24`, tagged nodes.
-- [ ] Bot credentials (resolves open question 1 / F8): the Discord bot's
-      `TAILSCALE_KEY` leaves the manual `discord-secret` and becomes
-      tofu-managed:
-      - `tailscale_tailnet_key` (`tags` scoped for friend devices,
-        `reusable = false`, bounded `expiry`, `preauthorized = true`), **or**
-        `tailscale_oauth_client` with only the scopes the bot needs
-        (`devices:core` for invite/approve; `keys` if it also issues auth
-        keys).
-      - Delivered to the cluster with the existing `kubernetes_secret_v1`
-        pattern from `tofu/cloudflare.tf` (cloudflared-token), replacing the
-        SOPS-filled `TAILSCALE_KEY` (+ `TAILNET_ID`) in
-        `discord-bot-secret.enc.yaml`.
+- [ ] Bot credentials (resolves open question 1 / F8) — **deferred to the
+      Discord-bot rewrite.** When the bot is rewritten, move `TAILSCALE_KEY`
+      out of the manual `discord-secret` and into tofu: `tailscale_oauth_client`
+      with only the scopes the bot needs (`devices:core` for invite/approve;
+      `keys` if it also issues auth keys), delivered to the cluster via the
+      `kubernetes_secret_v1` pattern from `tofu/cloudflare.tf`. Until then, the
+      M3 ACL is the control that keeps invited devices off the LAN.
 - [ ] `tailscale_dns_nameservers` / `dns_search_paths` only if node DNS should
       not be Pi-hole (rides the optional M3 nameserver item) — otherwise
       untouched.
 - Verify: from an off-LAN tailnet device the split DNS above resolves; `tofu
-  plan` clean; the alpha.nix "approve in the UI" comment is gone; the bot's
-  env points at the tofu-written k8s secret; no settings remain console-only.
+  plan` clean; the alpha.nix "approve in the UI" comment is gone; no settings
+  remain console-only.
 
 Tradeoff: one-time rename churn (bookmarks, Vaultwarden clients). The
 alternative is keeping the flat names and adding explicit public records that
@@ -326,8 +324,10 @@ Configure the bundled Traefik via a k3s `HelmChartConfig`
       (provider/auth set up in Milestone 1's "Tailscale as code" section).
       Groups: `admin` (you) gets `*:*`; anyone else (friends, the Discord
       bot's devices) gets **no** `10.0.0.0/24` access unless explicitly
-      granted. Tag nodes `tag:homelab` (devices tagged in M1). Disable key
-      expiry only for tagged nodes.
+      granted. The ACL policy must declare the tag owner first —
+      `"tag:homelab": ["autogroup:admin"]` (or the admin user) — then add
+      `tailscale_device_tags` → `tag:homelab` (tagging landed in M3, not M1).
+      Disable key expiry only for tagged nodes.
 - [ ] Dedicated deploy user (resolves the two existing TODOs):
       `users.users.deploy` with only the SSH key, `nix.settings.trusted-users
       = ["deploy"]`, and `security.sudo.extraRules` for `deploy` → NOPASSWD.
@@ -537,9 +537,10 @@ Milestone 5 tunnel/edge items and the onboarding checklist.
    get the full LAN and every node port. Scope the key to the minimum
    (an OAuth client with only `devices:core` or `auth_keys` scope, tagged keys
    only).
-   **Resolved by Milestone 1's "Tailscale as code" migration:** tofu owns the
-   key (tagged tailnet key or scoped OAuth client), delivers it to the cluster
-   as a k8s secret, and the M3 ACL cuts non-admin devices off the LAN.
+   **Deferred to the Discord-bot rewrite (2026-12):** the bot's key will move
+   into tofu (scoped OAuth client / tagged key, delivered as a k8s secret)
+   when the bot is rewritten. Until then, the M3 ACL is the control that keeps
+   invited devices off the LAN.
 2. Does any router port-forward or UPnP mapping exist today? (Milestone 0
    audit.)
 3. ~~Static vs backend~~ Decided: SvelteKit SSR on Bun, self-hosted.

@@ -12,6 +12,10 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "~> 3.0"
     }
+    tailscale = {
+      source  = "tailscale/tailscale"
+      version = "~> 0.30"
+    }
   }
   # required_version = "1.12.0" # TODO: upgrade once nixpkg updates
   required_version = "1.11.1"
@@ -23,4 +27,8 @@ provider "cloudflare" {
 
 provider "kubernetes" {
   config_path = var.kubeconfig_path
+}
+
+provider "tailscale" {
+  api_key = var.tailscale_api_key
 }

@@ -1,5 +1,10 @@
 variable "cloudflare_api_token" {
-  type = string
+  type      = string
+  sensitive = true
+}
+
+variable "tailscale_api_key" {
+  type      = string
   sensitive = true
 }
 
@@ -17,21 +22,16 @@ variable "minecraft_subdomain" {
 }
 
 variable "domain" {
-  type = string
+  type    = string
   default = "cglavin50.com"
 }
 
-variable "private_ip" {
-  type = string
-  description = "Content val to assign root wildcard + a records. used for LAN access"
-}
-
 variable "minecraft_service_url" {
-  type = string
+  type        = string
   description = "Local URL of minecraft server to point cloudflare tunnel at"
 }
 
 variable "kubeconfig_path" {
-  type = string
+  type    = string
   default = "../kubeconfig.yaml"
 }
