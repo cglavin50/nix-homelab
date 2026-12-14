@@ -40,10 +40,10 @@ spec:
     adminPasswordSecret:
       name: pihole-password
       key: password
-    customDnsEntries:
-      - "10.0.0.50 vault.cglavin50.com"
-      - "10.0.0.50 cglavin50.com"
-      - "10.0.0.50 grafana.cglavin50.com"
+    dnsmasq:
+      enableCustomDnsMasq: true
+      customDnsEntries:
+        - "address=/home.cglavin50.com/10.0.0.50"
     podSecurityPolicy:
       enabled: false
     strategy:
@@ -61,7 +61,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`pihole.cglavin50.com`)
+    - match: Host(`pihole.home.cglavin50.com`)
       kind: Rule
       services:
         - name: pihole-web

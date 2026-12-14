@@ -194,17 +194,20 @@ from meaning both "public" and "LAN".
       `.wildcard` (and the `private_ip` var). cert-manager DNS01 does not need
       A records. It only writes `_acme-challenge` TXT.
       (Code landed 2026-12; `tofu apply` pending.)
-- [ ] `k8s/infrastructure/configs/cert-manager.yaml`: wildcard cert for
-      `*.home.cglavin50.com` (still DNS01 via Cloudflare). Leave public
-      hostnames to Cloudflare's edge cert, because traffic to them arrives via
-      the tunnel, not via Traefik.
+- [x] `k8s/infrastructure/configs/cert-manager.yaml`: wildcard cert for
+      `*.home.cglavin50.com` (`wildcard-home-tls`), still DNS01 via Cloudflare.
+      Leave public hostnames to Cloudflare's edge cert, because traffic to
+      them arrives via the tunnel, not via Traefik.
 - [ ] Rename internal routes: `vault.home…`, `grafana.home…`, `pihole.home…`,
       `rcon.home…`. Update Vaultwarden `DOMAIN` (clients must re-point; the
       vault data is unaffected).
-- [ ] Pi-hole: replace the per-host `customDnsEntries` with a dnsmasq wildcard
-      `address=/home.cglavin50.com/10.0.0.50` (`dnsmasq.customDnsEntries` or
-      `customSettings` in the chart). **Remove** the `cglavin50.com →
-      10.0.0.50` override so LAN clients reach the public website.
+- [x] Pi-hole: dnsmasq wildcard `address=/home.cglavin50.com/10.0.0.50` under
+      `dnsmasq.customDnsEntries` (chart writes these verbatim into
+      `02-custom.conf`, so full dnsmasq syntax is required). The old top-level
+      `customDnsEntries` was on the wrong path AND in an invalid
+      `"ip domain"` format — never effective; `*.cglavin50.com` was actually
+      resolving via the (now-deleted) public wildcard. The stale `cglavin50.com`
+      override is removed here.
 - [x] Tailscale DNS as code (`tofu/tailscale.tf`): `tailscale_dns_preferences`
       (`magic_dns = true`) and `tailscale_dns_split_nameservers`
       (`home.cglavin50.com` → `10.0.0.50`, reachable over the subnet route), so
