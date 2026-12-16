@@ -242,10 +242,10 @@ spec:
         cpu: 200m
     service:
       type: ClusterIP
+    # Chart Ingress disabled (Milestone 2): rcon is served by the dedicated
+    # IngressRoute at the end of this file — websecure-only, internal-only.
     ingress:
-      enabled: true
-      className: traefik
-      host: rcon.cglavin50.com
+      enabled: false
     rconWeb:
       username: admin
       isAdmin: true
@@ -255,3 +255,44 @@ spec:
       rconPasswordKey: rcon-password
       rconHost: minecraft-rcon.gaming.svc.cluster.local
       rconPort: 25575
+---
+# Milestone 2: rcon-web-admin served via Traefik websecure (replaces the chart's
+# plain-HTTP Ingress). Service minecraft-rcon-rcon-web-admin (ClusterIP) exposes
+# port 80 -> pod http 4326 and port 4327 -> pod ws 4327; both are already
+# allowed by the rcon-web-admin NetworkPolicy (kube-system/traefik source only).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: rcon
+  namespace: gaming
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`rcon.home.cglavin50.com`) && PathPrefix(`/websocket`)
+      kind: Rule
+      middlewares:
+        - name: internal-only
+          namespace: kube-system
+        - name: secure-headers
+          namespace: kube-system
+      services:
+        - name: minecraft-rcon-rcon-web-admin
+          port: 4327
+    - match: Host(`rcon.home.cglavin50.com`)
+      kind: Rule
+      middlewares:
+        - name: internal-only
+          namespace: kube-system
+        - name: secure-headers
+          namespace: kube-system
+      services:
+        - name: minecraft-rcon-rcon-web-admin
+          port: 80
+  tls:
+    store:
+      name: default
+      namespace: kube-system
+    options:
+      name: internal-tls
+      namespace: kube-system
