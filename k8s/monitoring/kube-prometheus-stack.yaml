@@ -131,12 +131,20 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`grafana.cglavin50.com`)
+    - match: Host(`grafana.home.cglavin50.com`)
       kind: Rule
+      middlewares:
+        - name: internal-only
+          namespace: kube-system
+        - name: secure-headers
+          namespace: kube-system
       services:
         - name: kube-prometheus-stack-grafana
           port: 80
   tls:
     store:
       name: default
+      namespace: kube-system
+    options:
+      name: internal-tls
       namespace: kube-system
