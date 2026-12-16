@@ -198,9 +198,13 @@ from meaning both "public" and "LAN".
       `*.home.cglavin50.com` (`wildcard-home-tls`), still DNS01 via Cloudflare.
       Leave public hostnames to Cloudflare's edge cert, because traffic to
       them arrives via the tunnel, not via Traefik.
-- [ ] Rename internal routes: `vault.home…`, `grafana.home…`, `pihole.home…`,
+- [x] Rename internal routes: `vault.home…`, `grafana.home…`, `pihole.home…`,
       `rcon.home…`. Update Vaultwarden `DOMAIN` (clients must re-point; the
       vault data is unaffected).
+      Grafana (`grafana.cglavin50.com` → `grafana.home…`) and rcon
+      (`rcon.cglavin50.com` → `rcon.home…`) migrated 2026-12-15 alongside M2;
+      vault and pihole were already on `*.home`. Vaultwarden `DOMAIN` is
+      already `https://vault.home.cglavin50.com`.
 - [x] Pi-hole: dnsmasq wildcard `address=/home.cglavin50.com/10.0.0.50` under
       `dnsmasq.customDnsEntries` (chart writes these verbatim into
       `02-custom.conf`, so full dnsmasq syntax is required). The old top-level
@@ -272,31 +276,38 @@ risks.
 Configure the bundled Traefik via a k3s `HelmChartConfig`
 (`k8s/infrastructure/configs/traefik-config.yaml`, `kube-system/traefik`):
 
-- [ ] `ports.web.redirections.entryPoint: {to: websecure, scheme: https,
+- [x] `ports.web.redirections.entryPoint: {to: websecure, scheme: https,
       permanent: true}`.
-- [ ] A `TLSOption` `default` with `minVersion: VersionTLS12` and
+      Implemented in `k8s/infrastructure/configs/traefik-config.yaml`. NB: the
+      k3s-embedded traefik chart is the Rancher-packaged v40.x, whose value path
+      is `ports.web.http.redirections.entryPoint` (nested under `http`), not the
+      OSS `ports.web.redirections`. Validated by rendering that chart.
+- [x] A `TLSOption` with `minVersion: VersionTLS12` and
       `sniStrict: true`, so unknown SNI gets no default cert.
-- [ ] Middleware `internal-only`: `ipAllowList.sourceRange: [10.0.0.0/24,
+      Named `internal-tls` (not `default`, to avoid clashing with the chart's
+      rendered `default` TLSOption) in `traefik-middlewares.yaml`; referenced
+      explicitly via `tls.options` on every internal IngressRoute.
+- [x] Middleware `internal-only`: `ipAllowList.sourceRange: [10.0.0.0/24,
       100.64.0.0/10, fd7a:115c:a1e0::/48]`, applied to every internal
       IngressRoute. With `externalTrafficPolicy: Cluster`, the source IP is
-      SNAT'd. Set `service.spec.externalTrafficPolicy: Local` so the allowlist
-      sees real client IPs.
-- [ ] Middleware `secure-headers`: HSTS, `X-Content-Type-Options`,
+      SNAT'd. `service.spec.externalTrafficPolicy: Local` is set in
+      `traefik-config.yaml` so the allowlist sees real client IPs.
+- [x] Middleware `secure-headers`: HSTS, `X-Content-Type-Options`,
       `Referrer-Policy`, `frame-deny`.
-- [ ] Convert the `minecraft-rcon` chart `Ingress` to an `IngressRoute` on
-      `websecure` with `internal-only`, or set `ingress.tls` and the Traefik
-      router annotations. Either way, it must stop answering over HTTP.
-- [ ] Enable Traefik access logs (JSON to stdout). Alloy already ships pod
+- [x] Convert the `minecraft-rcon` chart `Ingress` to an `IngressRoute` on
+      `websecure` with `internal-only` (chart `ingress.enabled: false`; the
+      `minecraft-rcon-rcon-web-admin` Service serves http 80→4326 and ws
+      4327→4327). It no longer answers over HTTP.
+- [x] Enable Traefik access logs (JSON to stdout). Alloy already ships pod
       logs to Loki.
-- [ ] Prune LAN-exposed services: drop the Pi-hole DHCP NodePort if DHCP is not
-      served by Pi-hole (`dhcp.enabled`/`serviceDhcp.enabled: false`), and the
-      redundant `pihole-dns-tcp`/`-udp` NodePorts (`pihole-dns-external`
-      already covers 53).
-- [ ] Decide on Minecraft `serviceType: LoadBalancer` (LAN players connect
-      directly; `LongMan3` currently joins from `10.42.0.0`). Keeping it is
-      fine if the whitelist is on. Switching to `ClusterIP` makes the tunnel
-      the only path, and LAN players then go through `cloudflared access`
-      too.
+      Value path is `logs.access` in the v40 Rancher chart.
+- [x] Prune LAN-exposed services: `serviceDhcp.enabled: false` (Pi-hole does
+      not serve DHCP; the NodePort was dead) and `serviceDns.type: ClusterIP`
+      (the chart's NodePort DNS services were redundant —
+      `pihole-dns-external` already covers LAN DNS on 53).
+- [x] Decide on Minecraft `serviceType: LoadBalancer`: **kept** (2026-12-15).
+      LAN/tailnet players connect directly to `10.0.0.x:25565`; the whitelist
+      is the boundary. The flannel ipBlocks stay in `minecraft-ingress`.
 - Verify: `curl -sI http://grafana.home.cglavin50.com` → 308.
   From a pod in a non-allowlisted range (e.g. a debug pod hitting Traefik's
   ClusterIP with the `Host` header), the response is 403.
