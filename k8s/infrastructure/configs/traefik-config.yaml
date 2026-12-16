@@ -12,6 +12,16 @@ metadata:
   namespace: kube-system
 spec:
   valuesContent: |
+    # The internal-only / secure-headers middlewares live in kube-system and are
+    # referenced from every namespace's IngressRoute. Traefik's CRD provider
+    # gates that behind allowCrossNamespace (chart default: false, which drops
+    # the whole router with "invalid reference to middleware ...: cross-namespace
+    # are disallowed"). Single-admin Flux-controlled cluster; all IngressRoutes
+    # come from this repo, and M4 NetworkPolicies bound workloads anyway.
+    providers:
+      kubernetesCRD:
+        allowCrossNamespace: true
+
     # HTTP :80 is only a redirect stub to HTTPS — no cleartext plane for any
     # internal route (hardening F13). Permanent 301 via websecure entrypoint.
     ports:
