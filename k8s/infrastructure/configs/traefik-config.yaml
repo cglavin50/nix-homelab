@@ -47,3 +47,11 @@ spec:
     service:
       spec:
         externalTrafficPolicy: Local
+
+    # The Traefik LoadBalancer VIP (10.0.0.50) equals alpha's LAN address, and
+    # with externalTrafficPolicy: Local, servicelb only forwards on a node that
+    # hosts a Traefik pod. A floating single replica would make LAN/tailnet
+    # traffic (which lands on alpha by ARP/DNS) drop whenever the pod is
+    # scheduled elsewhere. Pin the Deployment to alpha.
+    nodeSelector:
+      kubernetes.io/hostname: alpha
