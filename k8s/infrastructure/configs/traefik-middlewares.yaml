@@ -1,0 +1,49 @@
+# Milestone 2 — Traefik private-only enforcement (docs/security-hardening.md).
+# TLSOption + middlewares live in kube-system; every internal *.home
+# IngressRoute references them via {name, namespace} (cross-namespace refs are
+# supported). References require externalTrafficPolicy: Local (see
+# traefik-config.yaml) so client source IPs survive to the allowlist.
+---
+# Strict TLS floor + SNI hardening. Named distinctly from the chart's default
+# TLSOption ("default" in kube-system) to avoid over-rendering it; every
+# internal route references this explicitly via tls.options. sniStrict refuses
+# handshakes whose SNI hostname has no matching route/cert.
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: internal-tls
+  namespace: kube-system
+spec:
+  minVersion: VersionTLS12
+  sniStrict: true
+---
+# Only LAN + tailnet may traverse Traefik's routes. Ranges = trusted peers:
+# LAN subnet, Tailscale v4 (CGNAT 100.64/10), Tailscale v6 (ULA fd7a:.../48).
+# This is defense-in-depth on top of the per-namespace NetworkPolicies (M4):
+# it restricts who can even reach a private route regardless of DNS/Host header.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: internal-only
+  namespace: kube-system
+spec:
+  ipAllowList:
+    sourceRange:
+      - 10.0.0.0/24
+      - 100.64.0.0/10
+      - fd7a:115c:a1e0::/48
+---
+# Browser-facing hardening for internal webapps.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: secure-headers
+  namespace: kube-system
+spec:
+  headers:
+    stsSeconds: 31536000
+    stsIncludeSubdomains: true
+    stsPreload: true
+    contentTypeNosniff: true
+    referrerPolicy: same-origin
+    frameDeny: true

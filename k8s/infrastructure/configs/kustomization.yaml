@@ -3,6 +3,8 @@ kind: Kustomization
 resources:
   - cert-manager.yaml
   - cloudflare-token.enc.yaml
+  - traefik-config.yaml
+  - traefik-middlewares.yaml
   - traefik-tlsstore.yaml
   - cloudflared.yaml
   - pihole.yaml

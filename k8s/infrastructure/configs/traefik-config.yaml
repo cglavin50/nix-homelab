@@ -1,0 +1,39 @@
+# Milestone 2 — make Traefik explicitly private
+# (docs/security-hardening.md). Overrides the k3s-embedded traefik HelmRelease
+# ("traefik", kube-system, rancher-packaged chart v40.x) via HelmChartConfig,
+# which k3s reconciles itself. Value paths match that chart variant:
+#   redirect  -> ports.web.http.redirections.entryPoint
+#   accesslog -> logs.access
+#   ETP       -> service.spec
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |
+    # HTTP :80 is only a redirect stub to HTTPS — no cleartext plane for any
+    # internal route (hardening F13). Permanent 301 via websecure entrypoint.
+    ports:
+      web:
+        http:
+          redirections:
+            entryPoint:
+              to: websecure
+              scheme: https
+              permanent: true
+
+    # Structured access logs to stdout -> Alloy -> Loki (feeds M7 alerting on
+    # 4xx/5xx and on internal-only 403s). bufferingSize 0 = no latency.
+    logs:
+      access:
+        enabled: true
+        format: json
+        bufferingSize: 0
+
+    # Preserve the real client source IP so the `internal-only` allowlist sees
+    # LAN (10.0.0.0/24) vs tailnet (100.64.0.0/10, fd7a:.../48) instead of
+    # SNAT'd node addresses. k3s chart default is Cluster.
+    service:
+      spec:
+        externalTrafficPolicy: Local
