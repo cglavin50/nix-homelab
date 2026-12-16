@@ -53,13 +53,13 @@ spec:
     spec:
       containers:
       - name: vaultwarden
-        image: vaultwarden/server:1.37.3
+        image: vaultwarden/server:1.37.5
         ports:
         - containerPort: 80
           name: http
         env:
         - name: DOMAIN
-          value: "https://vault.cglavin50.com"
+          value: "https://vault.home.cglavin50.com"
         - name: SIGNUPS_ALLOWED
           value: "false"
         - name: INVITATIONS_ALLOWED
